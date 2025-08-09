@@ -622,6 +622,8 @@ def push_to_github_stream():
 # ---------- FastAPI Setup ----------
 app = FastAPI()
 
+stop_event = asyncio.Event()
+
 users_db: Dict[str, Dict[str, Any]] = {
     "test@example.com": {
         "email": "test@example.com",
@@ -1439,6 +1441,84 @@ def get_current_user_info(current_user: str = Depends(get_current_active_user)):
         "is_active": user["is_active"]
     }
     
+
+@api_router.post("/agents/start-all")
+async def start_all_and_stream_logs():
+    async def event_stream():
+        pipeline_triggers = {
+            "monitor": "Added to process_flow.json",
+            "solution": "Fix saved to fix_log.json"
+        }
+        
+        agents_order = ["monitor", "solution", "fix"]
+
+        for agent_name in agents_order:
+            # If stop requested, exit early
+            if stop_event.is_set():
+                yield json.dumps({"agent": agent_name, "status": "stopped by user"}) + "\n"
+                break
+
+            result = launcher.launch_agent(agent_name)
+            yield json.dumps({"agent": agent_name, "status": "starting", "result": result}) + "\n"
+            
+            process = launcher.processes.get(agent_name)
+
+            if not process:
+                yield json.dumps({"agent": agent_name, "status": "failed to start"}) + "\n"
+                continue
+
+            # Read stdout asynchronously without blocking
+            while True:
+                if stop_event.is_set():
+                    process.terminate()
+                    yield json.dumps({"agent": agent_name, "status": "terminated by stop request"}) + "\n"
+                    break
+
+                line = await asyncio.to_thread(process.stdout.readline)
+                if not line:
+                    break
+                line = line.strip()
+                yield json.dumps({"agent": agent_name, "output": line}) + "\n"
+
+                # Trigger phrase check to terminate early
+                if agent_name in pipeline_triggers and pipeline_triggers[agent_name] in line:
+                    process.terminate()
+                    await asyncio.to_thread(process.wait)
+                    yield json.dumps({"agent": agent_name, "status": "terminated early due to trigger"}) + "\n"
+                    break
+
+            await asyncio.to_thread(process.wait)
+            yield json.dumps({"agent": agent_name, "status": "completed"}) + "\n"
+            await asyncio.sleep(1)
+
+        yield json.dumps({"status": "all_completed"}) + "\n"
+
+    # Clear stop_event before starting
+    stop_event.clear()
+    return StreamingResponse(event_stream(), media_type="application/json")
+
+
+@api_router.post("/agents/stop-all")
+async def stop_all_agents():
+    stop_event.set()  # signal to stop streaming and terminate processes
+
+    stopped_agents = []
+    failed_agents = []
+
+    for agent_name, process in launcher.processes.items():
+        if process and process.poll() is None:
+            try:
+                process.terminate()
+                await asyncio.to_thread(process.wait, timeout=5)
+                stopped_agents.append(agent_name)
+            except Exception as e:
+                failed_agents.append({"agent": agent_name, "error": str(e)})
+    
+    return {
+        "stopped_agents": stopped_agents,
+        "failed_to_stop": failed_agents,
+        "status": "stop command issued"
+    }
     
 # ---------- Include Router ----------
 app.include_router(api_router, prefix="/api")

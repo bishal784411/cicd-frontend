@@ -83,7 +83,7 @@ export const SystemHealth: React.FC<SystemHealthProps> = ({
           
           <div className="flex items-center justify-between">
             <span className="text-gray-300">Active Agents</span>
-            <span className="text-cyan-400 font-mono">{metrics.docker_containers_running}</span>
+            <span className="text-cyan-400 font-mono">3</span>
           </div>
           
           <div className="flex items-center justify-between">

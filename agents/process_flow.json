@@ -4,51 +4,22 @@
     "filename": "Hotel-demo/index.html",
     "error_type": "HTMLTagError",
     "monitor": {
-      "error_id": "Err-001",
+      "error_id": "Err-005",
       "status": "detected",
-      "time": "12:36:44 AM",
-      "error": "Missing <title> tag in head"
+      "time": "03:12:24 PM",
+      "error": "Line 8: Incomplete tag (likely missing '>') -> <title>The Meridian Grand - Luxury Hotel</title"
     },
     "Solution": {
-      "solution_id": "SOL-002",
+      "solution_id": "SOL-004",
       "status": "analyzed",
-      "time": "02:32:32 PM",
-      "analysis": "The HTML document is missing a <title> tag, which is important for SEO and accessibility.  code : <title>Your Hotel Name</title>"
-    },
-    "Fix": {
-      "fix_id": "FIX-002",
-      "status": "completed",
-      "time": "11:14:23 PM",
-      "analysis": "The proposed fix adds the missing `<title>` tag within the `<head>` section, which directly addresses the detected error. This is a standard HTML practice and does not introduce any risk of breaking existing functionality."
-    },
-    "Deploy": {
-      "Dep_id": "Dep-001",
-      "status": "deployed",
-      "time": "12:39:23 AM",
-      "analysis": "d7c7bc5b92cf7b8da584d0a78ef679881d4a3297"
-    }
-  },
-  {
-    "id": "Pro-002",
-    "filename": "Hotel-demo/index.html",
-    "error_type": "HTMLTagError",
-    "monitor": {
-      "error_id": "Err-002",
-      "status": "detected",
-      "time": "10:46:47 PM",
-      "error": "Missing <title> tag in head"
-    },
-    "Solution": {
-      "solution_id": "SOL-003",
-      "status": "analyzed",
-      "time": "10:50:49 PM",
-      "analysis": "The HTML document is missing a <title> tag, which is important for SEO and accessibility.  code : <title>Your Hotel Name</title>"
+      "time": "03:13:48 PM",
+      "analysis": "A tag is missing a closing bracket '>'. This causes rendering issues in HTML.  code : <p>&copy; 2025 The Meridian Grand. All rights reserved.</p> | This issue needs to be reviewed manually.  code : [Review required] | This issue needs to be reviewed manually.  code : [Review required]"
     },
     "Fix": {
       "fix_id": "FIX-004",
       "status": "completed",
-      "time": "12:42:52 AM",
-      "analysis": "The original code already contains the `<title>` tag within the `<head>` section. The error detection was incorrect. Applying the proposed fix (which is essentially a no-op) will not break any functionality."
+      "time": "03:14:01 PM",
+      "analysis": "The fix adds the missing closing angle bracket to the `<title>` tag, correcting the identified error. This is a safe and straightforward fix with no risk of breaking existing functionality. | The fix correctly closes the unclosed `<head>` tag, resolving the detected error. This is a standard HTML fix and poses no risk to existing functionality. | The fix closes the unclosed `<title>` tag, which is a straightforward correction of a syntax error. It's unlikely to break any existing functionality."
     },
     "Deploy": {
       "fix_id": "",
@@ -58,20 +29,49 @@
     }
   },
   {
-    "id": "Pro-003",
-    "filename": "Hotel-demo/styles.css",
-    "error_type": "SyntaxError",
+    "id": "Pro-002",
+    "filename": "Hotel-demo/index.html",
+    "error_type": "HTMLTagError",
     "monitor": {
-      "error_id": "Err-003",
+      "error_id": "Err-005",
       "status": "detected",
-      "time": "10:07:14 AM",
-      "error": "Missing semicolon on line 4: box-sizing: border-box"
+      "time": "03:12:24 PM",
+      "error": "Unclosed tag: <head>"
     },
     "Solution": {
       "solution_id": "",
       "status": "pending",
       "time": "",
       "analysis": "Waiting for errors from Monitor Agent"
+    },
+    "Fix": {
+      "fix_id": "",
+      "status": "pending",
+      "time": "",
+      "analysis": "Awaiting solution analysis from the agent."
+    },
+    "Deploy": {
+      "fix_id": "",
+      "status": "pending",
+      "time": "",
+      "analysis": "Push from the respective fix page."
+    }
+  },
+  {
+    "id": "Pro-004",
+    "filename": "Hotel-demo/index.html",
+    "error_type": "HTMLTagError",
+    "monitor": {
+      "error_id": "Err-006",
+      "status": "detected",
+      "time": "03:25:30 PM",
+      "error": "Line 169: Incomplete tag (likely missing '>') -> <div class=\"room-image\""
+    },
+    "Solution": {
+      "solution_id": "SOL-005",
+      "status": "analyzed",
+      "time": "03:39:00 PM",
+      "analysis": "A tag is missing a closing bracket '>'. This causes rendering issues in HTML.  code : <p>&copy; 2025 The Meridian Grand. All rights reserved.</p> | A tag is missing a closing bracket '>'. This causes rendering issues in HTML.  code : <p>&copy; 2025 The Meridian Grand. All rights reserved.</p> | A tag is missing a closing bracket '>'. This causes rendering issues in HTML.  code : <p>&copy; 2025 The Meridian Grand. All rights reserved.</p>"
     },
     "Fix": {
       "fix_id": "",

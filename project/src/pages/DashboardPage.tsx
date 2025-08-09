@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   TrendingUp,
@@ -13,12 +13,18 @@ import {
   Server,
   Shield,
   Rocket,
+  Pause,
+  Play,
+  Square,
+  Terminal,
+  Trash2,
 } from 'lucide-react';
 import { StatsCard } from '../components/StatsCard';
 import { SystemHealth } from '../components/SystemHealth';
 import { ProcessFlowMap } from '../components/ProcessFlowMap';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { LiveNetworkStatus } from '../components/LiveNetworkStatus';
+import { startagent, stopagent } from '../api/dashboard';
 
 interface Metrics {
   cpu_usage: number;
@@ -31,6 +37,12 @@ interface Metrics {
 }
 
 export const DashboardPage: React.FC = () => {
+  const [isMonitoring, setIsMonitoring] = useState(false);
+  const [showTerminal, setShowTerminal] = useState(false);
+  const [terminalContent, setTerminalContent] = useState<string[]>([]);
+
+  // Ref to hold AbortController to cancel streaming fetch on stop
+  const streamControllerRef = useRef<AbortController | null>(null);
 
   // Live metrics state
   const [metrics, setMetrics] = useState<Metrics>({
@@ -88,6 +100,146 @@ export const DashboardPage: React.FC = () => {
     };
   }, []);
 
+  // const handleStartMonitor = async () => {
+  //   try {
+  //     await startagent();
+  //     setIsMonitoring(true);
+  //     setShowTerminal(true);
+
+  //     // Clear terminal before streaming new logs
+  //     setTerminalContent([]);
+
+  //   } catch (err) {
+  //     console.error('Failed to start monitor:', err);
+  //   }
+  // };
+
+  // // Stop monitoring: call API, close SSE log stream
+  // const handleStopMonitor = async () => {
+  //   try {
+  //     await stopagent();
+  //     setIsMonitoring(false);
+
+
+  //     setTerminalContent(prev => [
+  //       ...prev,
+  //       '',
+  //       '[MONITOR STOPPED] Refer to the cards below in the CI/CD Pipeline Components section for detailed information.',
+  //       ''
+  //     ]);
+  //   } catch (err) {
+  //     console.error('Failed to stop monitor:', err);
+  //   }
+  // };
+
+  // Clear terminal and close stream if open
+  
+   const handleStartMonitor = async () => {
+    setTerminalContent([]);
+    setShowTerminal(true);
+    setIsMonitoring(true);
+
+    // Create AbortController to cancel fetch when stopping
+    const controller = new AbortController();
+    streamControllerRef.current = controller;
+
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/agents/start-all`, {
+        method: 'POST',
+        signal: controller.signal,
+      });
+
+      if (!response.body) {
+        throw new Error('ReadableStream not supported in this browser');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        let lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (line.trim()) {
+            try {
+              const json = JSON.parse(line);
+              // Append formatted output to terminal content
+              setTerminalContent(prev => [
+                ...prev,
+                formatLogLine(json),
+              ]);
+            } catch (err) {
+              // If invalid JSON, ignore or optionally add raw line
+              // setTerminalContent(prev => [...prev, line]);
+            }
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as any).name !== 'AbortError') {
+        console.error('Stream error:', err);
+        setTerminalContent(prev => [...prev, '[ERROR] Stream failed or disconnected']);
+      }
+    } finally {
+      setIsMonitoring(false);
+      setTerminalContent(prev => [...prev, '[STREAM ENDED]']);
+      streamControllerRef.current = null;
+    }
+  };
+
+  const handleStopMonitor = async () => {
+    // Abort streaming fetch if active
+    if (streamControllerRef.current) {
+      streamControllerRef.current.abort();
+      streamControllerRef.current = null;
+    }
+
+    try {
+      await stopagent();
+    } catch (err) {
+      console.error('Failed to stop monitor:', err);
+    }
+
+    setIsMonitoring(false);
+    setTerminalContent(prev => [
+      ...prev,
+      '',
+      '[MONITOR STOPPED] Refer to the cards below in the CI/CD Pipeline Components section for detailed information.',
+      '',
+    ]);
+  };
+
+  // Helper function to format JSON log line into readable string
+  const formatLogLine = (logObj: any) => {
+    if (logObj.output) {
+      return logObj.output;
+    }
+    if (logObj.status) {
+      return `[${logObj.agent}] STATUS: ${logObj.status}`;
+    }
+    if (logObj.result) {
+      return `[${logObj.agent}] RESULT: ${logObj.result}`;
+    }
+    if (logObj.agent && logObj.output) {
+      return `[${logObj.agent}] ${logObj.output}`;
+    }
+    return JSON.stringify(logObj);
+  };
+
+  const handleClearTerminal = async () => {
+    setTerminalContent([]);
+    await stopagent();
+    setIsMonitoring(false);
+    setShowTerminal(false);
+
+  };
+
 
 
 
@@ -104,8 +256,8 @@ export const DashboardPage: React.FC = () => {
 
   // Mock agent and deployment data (or replace with real API data)
   const mockAgentData = {
-    totalAgents: 6,
-    activeAgents: 4,
+    totalAgents: 3,
+    activeAgents: 3,
     agentsWithIssues: 1,
   };
 
@@ -119,6 +271,150 @@ export const DashboardPage: React.FC = () => {
     <div className="space-y-8">
       {/* Header */}
       <Breadcrumbs currentPage={currentPage} parentPage="dashboard" />
+
+      {/* Monitor Control Section */}
+      <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl p-6 border border-slate-700/50">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-white flex items-center">
+            <Terminal className="h-5 w-5 mr-2 text-green-400" />
+            Agent Control
+          </h3>
+          <div className="flex items-center space-x-3">
+            {!isMonitoring ? (
+              <button
+                onClick={handleStartMonitor}
+                className="flex items-center space-x-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+              >
+                <Play className="h-4 w-4" />
+                <span>Start All Agent</span>
+              </button>
+            ) : (
+              <button
+                onClick={handleStopMonitor}
+                className="flex items-center space-x-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+              >
+                <Square className="h-4 w-4" />
+                <span>Stop All Agent</span>
+              </button>
+            )}
+
+            {showTerminal && (
+              <button
+                onClick={handleClearTerminal}
+                className="flex items-center space-x-2 px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>Close Terminal</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!isMonitoring && !showTerminal && (
+          <div className="bg-yellow-500/20 border border-yellow-500/50 rounded-xl p-4">
+            <div className="flex items-center space-x-2">
+              <Pause className="h-5 w-5 text-yellow-400" />
+              <span className="text-yellow-300 font-medium">Pipeline Paused</span>
+            </div>
+            <p className="text-yellow-200 mt-1">
+              Click ‘Start All Agent to initiate monitoring of your workflow.
+            </p>
+          </div>
+        )}
+
+        {/* Terminal Window */}
+        {showTerminal && (
+          <div className="bg-black rounded-lg border border-gray-600 overflow-hidden resize-y min-h-[200px] max-h-[80vh] mt-3">
+            {/* Terminal Header */}
+            <div className="bg-gray-800 px-4 py-2 flex items-center justify-between border-b border-gray-600 cursor-default">
+              <div className="flex items-center space-x-2">
+                <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
+                <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                <span className="text-gray-300 text-sm ml-2">CI/CD Terminal</span>
+              </div>
+            </div>
+
+            {/* Terminal Content (scrollable inside) */}
+            <div
+              className="p-4 font-mono text-sm overflow-y-auto"
+              style={{ height: 'calc(100% - 40px)' }} // subtract header height (40px)
+              ref={(el) => {
+                if (el) el.scrollTop = el.scrollHeight;
+              }}
+            >
+              {terminalContent.length === 0 ? (
+                <div className="text-green-400">
+                  $ Starting CI/CD monitoring system...
+                  <br />
+                  $ Initializing log stream...
+                  <br />
+                  <span className="animate-pulse">$ Waiting for log entries...</span>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {(() => {
+                    const elements: JSX.Element[] = [];
+                    let insideCodeBlock = false;
+                    let codeBlockLang = '';
+                    let codeLines: string[] = [];
+
+                    terminalContent.forEach((line, index) => {
+                      if (line.trim().startsWith('```')) {
+                        if (!insideCodeBlock) {
+                          insideCodeBlock = true;
+                          codeBlockLang = line.trim().slice(3).trim();
+                          codeLines = [];
+                        } else {
+                          insideCodeBlock = false;
+                          elements.push(
+                            <pre
+                              key={`code-${index}`}
+                              className="bg-gray-900 text-green-300 text-sm p-3 rounded-md overflow-x-auto"
+                            >
+                              <code className={`language-${codeBlockLang}`}>
+                                {codeLines.join('\n')}
+                              </code>
+                            </pre>
+                          );
+                        }
+                      } else if (insideCodeBlock) {
+                        codeLines.push(line.replace(/^OUT:\s?/, ''));
+                      } else {
+                        const content = line.replace(/^OUT:\s?/, '');
+                        let colorClass = 'text-gray-300';
+                        if (line.includes('ERROR')) colorClass = 'text-red-400';
+                        else if (line.includes('WARN')) colorClass = 'text-yellow-400';
+                        else if (line.includes('SUCCESS')) colorClass = 'text-green-400';
+                        else if (line.includes('MONITOR STOPPED')) colorClass = 'text-cyan-400 font-bold';
+
+                        elements.push(
+                          <div key={index} className={colorClass}>
+                            {content}
+                          </div>
+                        );
+                      }
+                    });
+
+                    if (isMonitoring) {
+                      elements.push(
+                        <div key="active-monitor" className="text-green-400 animate-pulse">
+                          $ Monitoring active...
+                        </div>
+                      );
+                    }
+
+                    return elements;
+                  })()}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+
+
+      </div>
 
       {/* System Health Overview */}
       <SystemHealth
@@ -135,7 +431,7 @@ export const DashboardPage: React.FC = () => {
           value={mockAgentData.totalAgents}
           icon={Users}
           color="bg-blue-500/20 text-blue-400"
-          subtitle={`${mockAgentData.activeAgents} active, ${mockAgentData.agentsWithIssues} with issues`}
+          subtitle={`${mockAgentData.activeAgents} active`}
           trend={{ value: 8.2, isPositive: true }}
         />
 
@@ -177,13 +473,7 @@ export const DashboardPage: React.FC = () => {
           subtitle="Currently running"
         />
 
-        <StatsCard
-          title="Docker Containers"
-          value={metrics.docker_containers_running}
-          icon={Container}
-          color="bg-indigo-500/20 text-indigo-400"
-          subtitle="Running containers"
-        />
+
 
         <StatsCard
           title="Failed Builds Today"
@@ -203,63 +493,7 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Quick Actions & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Quick Actions */}
-        <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl p-6 border border-slate-700/50">
-          <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-            <Zap className="h-5 w-5 mr-2 text-yellow-400" />
-            Quick Actions
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button className="flex items-center space-x-2 p-3 bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
-              <Rocket className="h-4 w-4" />
-              <span className="text-sm font-medium">Deploy Pipeline</span>
-            </button>
-            <button className="flex items-center space-x-2 p-3 bg-green-600 hover:bg-green-700 rounded-lg transition-colors">
-              <Activity className="h-4 w-4" />
-              <span className="text-sm font-medium">Start Monitor</span>
-            </button>
-            <button className="flex items-center space-x-2 p-3 bg-purple-600 hover:bg-purple-700 rounded-lg transition-colors">
-              <Shield className="h-4 w-4" />
-              <span className="text-sm font-medium">Security Scan</span>
-            </button>
-            <button className="flex items-center space-x-2 p-3 bg-orange-600 hover:bg-orange-700 rounded-lg transition-colors">
-              <Server className="h-4 w-4" />
-              <span className="text-sm font-medium">Restart Agents</span>
-            </button>
-          </div>
-        </div>
 
-        {/* Recent Activity */}
-        <div className="bg-slate-800/50 backdrop-blur-sm rounded-xl p-6 border border-slate-700/50">
-          <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-            <Clock className="h-5 w-5 mr-2 text-blue-400" />
-            Recent Activity
-          </h3>
-          <div className="space-y-3">
-            <div className="flex items-center space-x-3 p-2 bg-slate-700/30 rounded">
-              <div className="w-2 h-2 bg-green-400 rounded-full"></div>
-              <span className="text-sm text-gray-300">Pipeline deployment completed successfully</span>
-              <span className="text-xs text-gray-500 ml-auto">2m ago</span>
-            </div>
-            <div className="flex items-center space-x-3 p-2 bg-slate-700/30 rounded">
-              <div className="w-2 h-2 bg-red-400 rounded-full"></div>
-              <span className="text-sm text-gray-300">Docker build failed in staging</span>
-              <span className="text-xs text-gray-500 ml-auto">5m ago</span>
-            </div>
-            <div className="flex items-center space-x-3 p-2 bg-slate-700/30 rounded">
-              <div className="w-2 h-2 bg-yellow-400 rounded-full"></div>
-              <span className="text-sm text-gray-300">Security vulnerability detected</span>
-              <span className="text-xs text-gray-500 ml-auto">8m ago</span>
-            </div>
-            <div className="flex items-center space-x-3 p-2 bg-slate-700/30 rounded">
-              <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-              <span className="text-sm text-gray-300">Agent Monitor-01 restarted</span>
-              <span className="text-xs text-gray-500 ml-auto">12m ago</span>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Network Status */}
       <LiveNetworkStatus />
