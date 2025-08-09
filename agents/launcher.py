@@ -212,8 +212,8 @@ def push_to_github_stream():
             yield line
 
         # Run git push
-        yield "$ git push -u origin master"
-        for line in run_command_stream(["git", "push", "-u", "origin", "master"]):
+        yield "$ git push -u origin main"
+        for line in run_command_stream(["git", "push", "-u", "origin", "main"]):
             yield line
 
         # Update fix_log.json as pushed
